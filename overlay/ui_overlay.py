@@ -182,10 +182,10 @@ class OverlayWindow(QOpenGLWidget):
         font = QtGui.QFont("DejaVu Sans", 13)
         font.setBold(True)
         painter.setFont(font)
-        live = "LIVE --.- Hz" if self._live_hz is None else f"LIVE {self._live_hz:5.1f} Hz (est)"
-        mode = "MODE N/A" if self._mode_hz is None else f"MODE {self._mode_hz:5.1f} Hz"
+        live = "LIVE -- Hz" if self._live_hz is None else f"LIVE {int(self._live_hz + 0.5):3d} Hz (est)"
+        mode = "MODE N/A" if self._mode_hz is None else f"MODE {int(self._mode_hz + 0.5):3d} Hz"
         screen_rate = (
-            "SCR N/A" if self._screen_rate_hz is None else f"SCR {self._screen_rate_hz:5.1f} Hz"
+            "SCR N/A" if self._screen_rate_hz is None else f"SCR {int(self._screen_rate_hz + 0.5):3d} Hz"
         )
         input_mode = "PASS" if self._click_through else "DRAG"
         top_line = live
