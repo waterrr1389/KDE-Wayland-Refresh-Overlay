@@ -40,6 +40,7 @@ class OverlayWindow(QOpenGLWidget):
         self._style = style
         self._click_through = False
         self._drag_anchor: QtCore.QPoint | None = None
+        self._drag_anchor_local: QtCore.QPointF | None = None
         self._drag_start: QtCore.QPoint | None = None
         self._sampler = RefreshSampler(window_sec=smoothing_window_sec)
         self._live_hz: float | None = None
@@ -108,7 +109,15 @@ class OverlayWindow(QOpenGLWidget):
             event.ignore()
             return
         if event.button() == QtCore.Qt.MouseButton.LeftButton:
+            # Prefer compositor-managed move on Wayland.
+            window_handle = self.windowHandle()
+            if window_handle is not None and window_handle.startSystemMove():
+                event.accept()
+                return
+
+            # Fallback path for compositors/platforms where system move fails.
             self._drag_anchor = event.globalPosition().toPoint()
+            self._drag_anchor_local = event.position()
             self._drag_start = self.frameGeometry().topLeft()
             event.accept()
             return
@@ -120,6 +129,9 @@ class OverlayWindow(QOpenGLWidget):
             return
         if self._drag_anchor is not None and self._drag_start is not None:
             offset = event.globalPosition().toPoint() - self._drag_anchor
+            if offset.isNull() and self._drag_anchor_local is not None:
+                local_offset = event.position() - self._drag_anchor_local
+                offset = QtCore.QPoint(round(local_offset.x()), round(local_offset.y()))
             self.move(self._drag_start + offset)
             event.accept()
             return
@@ -130,6 +142,7 @@ class OverlayWindow(QOpenGLWidget):
             event.ignore()
             return
         self._drag_anchor = None
+        self._drag_anchor_local = None
         self._drag_start = None
         super().mouseReleaseEvent(event)
 
