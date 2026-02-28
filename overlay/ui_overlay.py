@@ -27,7 +27,7 @@ class OverlayWindow(QtWidgets.QWidget):
         self.setWindowFlags(flags)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_NoSystemBackground, True)
-        self.resize(360, 86)
+        self.resize(500, 94)
         self.move(screen.geometry().x() + 24, screen.geometry().y() + 24)
 
         self._screen_name = screen.name()
@@ -39,10 +39,11 @@ class OverlayWindow(QtWidgets.QWidget):
         self._live_hz: float | None = None
         self._mode_hz: float | None = get_mode_refresh_hz(self._screen_name)
 
-        self._tick_timer = QtCore.QTimer(self)
-        self._tick_timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
-        self._tick_timer.timeout.connect(self.update)
-        self._tick_timer.start(0)
+        self._sample_timer = QtCore.QTimer(self)
+        self._sample_timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
+        self._sample_timer.timeout.connect(self._on_sample_tick)
+        self._retune_sample_timer()
+        self._sample_timer.start()
 
         self._mode_timer = QtCore.QTimer(self)
         self._mode_timer.timeout.connect(self._refresh_mode_hz)
@@ -50,8 +51,31 @@ class OverlayWindow(QtWidgets.QWidget):
 
         self.set_click_through(True)
 
+    def _target_sample_hz(self) -> float:
+        candidates: list[float] = []
+        if self._mode_hz is not None:
+            candidates.append(self._mode_hz)
+        screen_rate = self.screen().refreshRate()
+        if screen_rate > 0:
+            candidates.append(screen_rate)
+        for hz in candidates:
+            if 24 <= hz <= 500:
+                return hz
+        return 60.0
+
+    def _retune_sample_timer(self) -> None:
+        interval_ms = max(1, round(1000.0 / self._target_sample_hz()))
+        self._sample_timer.setInterval(interval_ms)
+
+    def _on_sample_tick(self) -> None:
+        sampled = self._sampler.add_frame()
+        if sampled is not None:
+            self._live_hz = sampled
+        self.update()
+
     def _refresh_mode_hz(self) -> None:
         self._mode_hz = get_mode_refresh_hz(self._screen_name)
+        self._retune_sample_timer()
 
     def set_click_through(self, enabled: bool) -> None:
         if self._click_through == enabled:
@@ -95,8 +119,6 @@ class OverlayWindow(QtWidgets.QWidget):
         super().mouseReleaseEvent(event)
 
     def paintEvent(self, event: QtGui.QPaintEvent) -> None:  # noqa: N802
-        self._live_hz = self._sampler.add_frame()
-
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
         rect = self.rect()
@@ -118,10 +140,16 @@ class OverlayWindow(QtWidgets.QWidget):
         live = "LIVE --.- Hz" if self._live_hz is None else f"LIVE {self._live_hz:5.1f} Hz"
         mode = "MODE N/A" if self._mode_hz is None else f"MODE {self._mode_hz:5.1f} Hz"
         input_mode = "PASS" if self._click_through else "DRAG"
-        text = f"{live}   |   {mode}   |   {input_mode}"
+        top_line = live
+        bottom_line = f"{mode}   |   {input_mode}   |   {self._screen_name}"
         painter.drawText(
-            rect.adjusted(14, 10, -14, -10),
-            QtCore.Qt.AlignmentFlag.AlignVCenter,
-            text,
+            rect.adjusted(14, 10, -14, -44),
+            QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignVCenter,
+            top_line,
+        )
+        painter.drawText(
+            rect.adjusted(14, 44, -14, -10),
+            QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignVCenter,
+            bottom_line,
         )
         super().paintEvent(event)
