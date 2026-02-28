@@ -7,6 +7,7 @@ import sys
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
+from overlay.display_info import get_mode_refresh_hz
 from overlay.refresh_sampler import RefreshSampler
 
 
@@ -23,16 +24,25 @@ class BasicOverlay(QtWidgets.QWidget):
         self.setWindowFlags(flags)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_NoSystemBackground, True)
-        self.resize(280, 80)
+        self.resize(360, 86)
         self.move(screen.geometry().x() + 24, screen.geometry().y() + 24)
+        self._screen_name = screen.name()
 
         self._sampler = RefreshSampler(window_sec=1.0)
         self._live_hz: float | None = None
+        self._mode_hz: float | None = get_mode_refresh_hz(self._screen_name)
 
         self._tick_timer = QtCore.QTimer(self)
         self._tick_timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
         self._tick_timer.timeout.connect(self.update)
         self._tick_timer.start(0)
+
+        self._mode_timer = QtCore.QTimer(self)
+        self._mode_timer.timeout.connect(self._refresh_mode_hz)
+        self._mode_timer.start(2000)
+
+    def _refresh_mode_hz(self) -> None:
+        self._mode_hz = get_mode_refresh_hz(self._screen_name)
 
     def paintEvent(self, event: QtGui.QPaintEvent) -> None:  # noqa: N802
         self._live_hz = self._sampler.add_frame()
@@ -54,8 +64,14 @@ class BasicOverlay(QtWidgets.QWidget):
         font = QtGui.QFont("DejaVu Sans", 13)
         font.setBold(True)
         painter.setFont(font)
-        text = "LIVE --.- Hz" if self._live_hz is None else f"LIVE {self._live_hz:5.1f} Hz"
-        painter.drawText(rect.adjusted(14, 10, -14, -10), QtCore.Qt.AlignmentFlag.AlignVCenter, text)
+        live = "LIVE --.- Hz" if self._live_hz is None else f"LIVE {self._live_hz:5.1f} Hz"
+        mode = "MODE N/A" if self._mode_hz is None else f"MODE {self._mode_hz:5.1f} Hz"
+        text = f"{live}   |   {mode}"
+        painter.drawText(
+            rect.adjusted(14, 10, -14, -10),
+            QtCore.Qt.AlignmentFlag.AlignVCenter,
+            text,
+        )
         super().paintEvent(event)
 
 
