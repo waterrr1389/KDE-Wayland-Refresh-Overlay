@@ -44,8 +44,8 @@ class OverlayWindow(QOpenGLWidget):
         self._drag_start: QtCore.QPoint | None = None
         self._sampler = RefreshSampler(window_sec=smoothing_window_sec)
         self._live_hz: float | None = None
+        self._live_hz_raw: float | None = None
         self._mode_hz: float | None = get_mode_refresh_hz(self._screen_name)
-        self._last_frame_ts = perf_counter()
         self._last_live_update = perf_counter()
         self._screen_rate_hz = screen.refreshRate() if screen.refreshRate() > 0 else None
 
@@ -67,7 +67,13 @@ class OverlayWindow(QOpenGLWidget):
         if sampled is not None:
             if self._mode_hz is not None:
                 sampled = min(sampled, self._mode_hz)
-            self._live_hz = sampled
+            self._live_hz_raw = sampled
+            if self._live_hz is None:
+                self._live_hz = sampled
+            else:
+                delta = sampled - self._live_hz
+                if abs(delta) >= 0.3:
+                    self._live_hz += delta * 0.18
             self._last_live_update = perf_counter()
         self.update()
 
@@ -78,6 +84,8 @@ class OverlayWindow(QOpenGLWidget):
         self._mode_hz = get_mode_refresh_hz(self._screen_name)
         if self._live_hz is not None and self._mode_hz is not None:
             self._live_hz = min(self._live_hz, self._mode_hz)
+        if self._live_hz_raw is not None and self._mode_hz is not None:
+            self._live_hz_raw = min(self._live_hz_raw, self._mode_hz)
 
     def _refresh_stacking(self) -> None:
         if self.isVisible():
@@ -151,6 +159,7 @@ class OverlayWindow(QOpenGLWidget):
         now = perf_counter()
         if now - self._last_live_update > 2.0:
             self._live_hz = None
+            self._live_hz_raw = None
 
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
