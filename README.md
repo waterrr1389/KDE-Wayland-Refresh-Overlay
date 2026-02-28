@@ -1,12 +1,84 @@
 # KDE Wayland Refresh Overlay
 
-Experimental PyQt6 overlay that shows live refresh rate estimate and mode refresh rate on KDE Wayland.
+Experimental PyQt6 overlay for KDE Wayland that shows:
 
-## Planned milestones
+- `LIVE Hz`: frame-interval based estimate (1-second sliding window by default)
+- `MODE Hz`: current display mode refresh rate from `kscreen-doctor`
 
-1. Basic overlay window
-2. Live refresh estimator
-3. Mode refresh via kscreen-doctor
-4. Multi-screen support
-5. Tray toggle for click-through/drag mode
-6. Launcher and systemd user service
+It creates an overlay on every screen by default and supports tray-based mode switching:
+
+- Click-through mode (default)
+- Draggable mode
+
+## Requirements
+
+- KDE Plasma on Wayland
+- `python3`
+- `PyQt6`
+- `kscreen-doctor`
+
+## Run
+
+```bash
+cd /home/frisk/overlay
+./run_overlay.sh
+```
+
+Or:
+
+```bash
+cd /home/frisk/overlay
+python3 -m overlay.main
+```
+
+## CLI options
+
+```bash
+python3 -m overlay.main \
+  --smoothing-window-sec 1.0 \
+  --poll-modehz-sec 2.0 \
+  --style dashboard
+```
+
+Available options:
+
+- `--smoothing-window-sec <float>`: LIVE Hz averaging window (seconds), default `1.0`
+- `--poll-modehz-sec <float>`: MODE Hz polling interval (seconds), default `2.0`
+- `--style dashboard`: overlay style (currently only `dashboard`)
+- `--primary-only`: show only on primary screen (default is all screens)
+- `--start-draggable`: start in draggable mode (default is click-through)
+
+## Tray controls
+
+From the tray icon menu:
+
+- `Switch to Drag Mode` / `Switch to Click-Through`
+- `Hide Overlay` / `Show Overlay`
+- `Quit`
+
+## Enable auto start with systemd --user
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp /home/frisk/overlay/systemd/refresh-overlay.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now refresh-overlay.service
+```
+
+Check status:
+
+```bash
+systemctl --user status refresh-overlay.service
+```
+
+## Validation (VRR visibility)
+
+1. Start overlay.
+2. Observe `LIVE Hz` at desktop idle.
+3. Create load changes (window dragging, high-FPS video/game).
+4. Confirm `LIVE Hz` changes with workload while `MODE Hz` remains the mode reference.
+
+## Notes
+
+- `LIVE Hz` is an estimate from observed frame intervals, not a driver-level hardware counter.
+- If `MODE Hz` shows `N/A`, verify `kscreen-doctor -j` works in your session.
