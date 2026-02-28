@@ -12,6 +12,8 @@ class RefreshSampler:
     """Sliding-window Hz estimator."""
 
     window_sec: float = 1.0
+    min_hz: float = 10.0
+    max_hz: float = 1000.0
     _timestamps: deque[float] = field(default_factory=deque)
 
     def add_frame(self, now: float | None = None) -> float | None:
@@ -30,6 +32,6 @@ class RefreshSampler:
             return None
 
         hz = (len(self._timestamps) - 1) / duration
-        if hz < 10 or hz > 500:
+        if hz < self.min_hz or hz > self.max_hz:
             return None
         return hz
