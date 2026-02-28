@@ -77,8 +77,10 @@ systemctl --user status refresh-overlay.service
 2. Observe `LIVE Hz` at desktop idle.
 3. Create load changes (window dragging, high-FPS video/game).
 4. Confirm `LIVE Hz` changes with workload while `MODE Hz` remains the mode reference.
+5. If a game is in true fullscreen/exclusive mode and overlay disappears, test with borderless windowed mode.
 
 ## Notes
 
-- `LIVE Hz` is an estimate from observed frame intervals, not a driver-level hardware counter.
+- `LIVE Hz` is an estimate from frame swap cadence, not a driver-level hardware counter.
 - If `MODE Hz` shows `N/A`, verify `kscreen-doctor -j` works in your session.
+- On Wayland, some fullscreen/exclusive clients can bypass normal composition paths; overlays may be occluded in that mode.
