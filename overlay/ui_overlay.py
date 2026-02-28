@@ -11,7 +11,13 @@ from overlay.refresh_sampler import RefreshSampler
 class OverlayWindow(QtWidgets.QWidget):
     """Per-screen overlay that shows live and mode refresh rates."""
 
-    def __init__(self, screen: QtGui.QScreen) -> None:
+    def __init__(
+        self,
+        screen: QtGui.QScreen,
+        smoothing_window_sec: float = 1.0,
+        poll_modehz_sec: float = 2.0,
+        style: str = "dashboard",
+    ) -> None:
         super().__init__()
         flags = (
             QtCore.Qt.WindowType.FramelessWindowHint
@@ -25,10 +31,11 @@ class OverlayWindow(QtWidgets.QWidget):
         self.move(screen.geometry().x() + 24, screen.geometry().y() + 24)
 
         self._screen_name = screen.name()
+        self._style = style
         self._click_through = False
         self._drag_anchor: QtCore.QPoint | None = None
         self._drag_start: QtCore.QPoint | None = None
-        self._sampler = RefreshSampler(window_sec=1.0)
+        self._sampler = RefreshSampler(window_sec=smoothing_window_sec)
         self._live_hz: float | None = None
         self._mode_hz: float | None = get_mode_refresh_hz(self._screen_name)
 
@@ -39,7 +46,7 @@ class OverlayWindow(QtWidgets.QWidget):
 
         self._mode_timer = QtCore.QTimer(self)
         self._mode_timer.timeout.connect(self._refresh_mode_hz)
-        self._mode_timer.start(2000)
+        self._mode_timer.start(max(100, int(poll_modehz_sec * 1000)))
 
         self.set_click_through(True)
 
@@ -94,14 +101,15 @@ class OverlayWindow(QtWidgets.QWidget):
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
         rect = self.rect()
 
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.setBrush(QtGui.QColor(0, 0, 0, 170))
-        painter.drawRoundedRect(rect, 12, 12)
+        if self._style == "dashboard":
+            painter.setPen(QtCore.Qt.PenStyle.NoPen)
+            painter.setBrush(QtGui.QColor(0, 0, 0, 170))
+            painter.drawRoundedRect(rect, 12, 12)
 
-        border = QtGui.QPen(QtGui.QColor(157, 245, 156, 180), 1.2)
-        painter.setPen(border)
-        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 12, 12)
+            border = QtGui.QPen(QtGui.QColor(157, 245, 156, 180), 1.2)
+            painter.setPen(border)
+            painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 12, 12)
 
         painter.setPen(QtGui.QColor(157, 245, 156))
         font = QtGui.QFont("DejaVu Sans", 13)
