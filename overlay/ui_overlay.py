@@ -91,6 +91,18 @@ class OverlayWindow(QOpenGLWidget):
         if self.isVisible():
             self.raise_()
 
+    def _current_top_left(self) -> QtCore.QPoint:
+        window_handle = self.windowHandle()
+        if window_handle is not None:
+            return window_handle.position()
+        return self.frameGeometry().topLeft()
+
+    def _restore_top_left(self, top_left: QtCore.QPoint) -> None:
+        if not self.isVisible():
+            return
+        self.move(top_left)
+        self.raise_()
+
     def set_click_through(self, enabled: bool) -> None:
         if self._click_through == enabled:
             return
@@ -105,8 +117,11 @@ class OverlayWindow(QOpenGLWidget):
         # stuck and keep the window non-interactive. Qt attribute toggle is
         # more reliable for switching PASS <-> DRAG at runtime.
         if self.isVisible():
+            top_left = QtCore.QPoint(self._current_top_left())
             self.hide()
             self.show()
+            self.move(top_left)
+            QtCore.QTimer.singleShot(0, lambda: self._restore_top_left(top_left))
             self.raise_()
 
     def is_click_through(self) -> bool:
