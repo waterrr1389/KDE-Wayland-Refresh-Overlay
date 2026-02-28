@@ -44,7 +44,6 @@ class OverlayWindow(QOpenGLWidget):
         self._drag_start: QtCore.QPoint | None = None
         self._sampler = RefreshSampler(window_sec=smoothing_window_sec)
         self._live_hz: float | None = None
-        self._live_hz_raw: float | None = None
         self._mode_hz: float | None = get_mode_refresh_hz(self._screen_name)
         self._last_frame_ts = perf_counter()
         self._last_live_update = perf_counter()
@@ -58,15 +57,9 @@ class OverlayWindow(QOpenGLWidget):
         self._raise_timer.timeout.connect(self._refresh_stacking)
         self._raise_timer.start(1200)
 
-        # Keep sampling at frame pace, but update UI at a lower fixed rate.
-        self._ui_timer = QtCore.QTimer(self)
-        self._ui_timer.setTimerType(QtCore.Qt.TimerType.CoarseTimer)
-        self._ui_timer.timeout.connect(self._on_ui_tick)
-        self._ui_timer.start(125)
-
         screen.refreshRateChanged.connect(self._on_screen_refresh_changed)
         self.frameSwapped.connect(self._on_frame_swapped)
-        QtCore.QTimer.singleShot(0, self._on_ui_tick)
+        QtCore.QTimer.singleShot(0, self.update)
         self.set_click_through(True)
 
     def _on_frame_swapped(self) -> None:
@@ -74,21 +67,8 @@ class OverlayWindow(QOpenGLWidget):
         if sampled is not None:
             if self._mode_hz is not None:
                 sampled = min(sampled, self._mode_hz)
-            self._live_hz_raw = sampled
+            self._live_hz = sampled
             self._last_live_update = perf_counter()
-
-    def _on_ui_tick(self) -> None:
-        if self._live_hz_raw is not None:
-            if self._live_hz is None:
-                self._live_hz = self._live_hz_raw
-            else:
-                # Exponential smoothing to reduce flicker.
-                self._live_hz = (self._live_hz * 0.75) + (self._live_hz_raw * 0.25)
-
-        if perf_counter() - self._last_live_update > 2.0:
-            self._live_hz = None
-            self._live_hz_raw = None
-
         self.update()
 
     def _on_screen_refresh_changed(self, hz: float) -> None:
@@ -167,6 +147,11 @@ class OverlayWindow(QOpenGLWidget):
         super().mouseReleaseEvent(event)
 
     def paintGL(self) -> None:  # noqa: N802
+        # If frame callbacks stop for too long, hide stale LIVE value.
+        now = perf_counter()
+        if now - self._last_live_update > 2.0:
+            self._live_hz = None
+
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
         rect = self.rect()
