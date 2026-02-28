@@ -87,7 +87,14 @@ class OverlayWindow(QOpenGLWidget):
             return
         self._click_through = enabled
         self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents, enabled)
-        self.setWindowFlag(QtCore.Qt.WindowType.WindowTransparentForInput, enabled)
+        self.setCursor(
+            QtCore.Qt.CursorShape.ArrowCursor
+            if enabled
+            else QtCore.Qt.CursorShape.SizeAllCursor
+        )
+        # On Wayland, dynamically toggling WindowTransparentForInput can remain
+        # stuck and keep the window non-interactive. Qt attribute toggle is
+        # more reliable for switching PASS <-> DRAG at runtime.
         if self.isVisible():
             self.hide()
             self.show()
