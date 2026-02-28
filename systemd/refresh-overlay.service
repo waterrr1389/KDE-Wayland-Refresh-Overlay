@@ -1,0 +1,14 @@
+[Unit]
+Description=KDE Wayland Refresh Overlay
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/home/frisk/overlay/run_overlay.sh
+Restart=on-failure
+RestartSec=2
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
