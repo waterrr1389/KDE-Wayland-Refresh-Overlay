@@ -25,6 +25,9 @@ class OverlayWindow(QtWidgets.QWidget):
         self.move(screen.geometry().x() + 24, screen.geometry().y() + 24)
 
         self._screen_name = screen.name()
+        self._click_through = False
+        self._drag_anchor: QtCore.QPoint | None = None
+        self._drag_start: QtCore.QPoint | None = None
         self._sampler = RefreshSampler(window_sec=1.0)
         self._live_hz: float | None = None
         self._mode_hz: float | None = get_mode_refresh_hz(self._screen_name)
@@ -38,8 +41,51 @@ class OverlayWindow(QtWidgets.QWidget):
         self._mode_timer.timeout.connect(self._refresh_mode_hz)
         self._mode_timer.start(2000)
 
+        self.set_click_through(True)
+
     def _refresh_mode_hz(self) -> None:
         self._mode_hz = get_mode_refresh_hz(self._screen_name)
+
+    def set_click_through(self, enabled: bool) -> None:
+        if self._click_through == enabled:
+            return
+        self._click_through = enabled
+        self.setWindowFlag(QtCore.Qt.WindowType.WindowTransparentForInput, enabled)
+        if self.isVisible():
+            self.show()
+
+    def is_click_through(self) -> bool:
+        return self._click_through
+
+    def mousePressEvent(self, event: QtGui.QMouseEvent) -> None:  # noqa: N802
+        if self._click_through:
+            event.ignore()
+            return
+        if event.button() == QtCore.Qt.MouseButton.LeftButton:
+            self._drag_anchor = event.globalPosition().toPoint()
+            self._drag_start = self.frameGeometry().topLeft()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QtGui.QMouseEvent) -> None:  # noqa: N802
+        if self._click_through:
+            event.ignore()
+            return
+        if self._drag_anchor is not None and self._drag_start is not None:
+            offset = event.globalPosition().toPoint() - self._drag_anchor
+            self.move(self._drag_start + offset)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QtGui.QMouseEvent) -> None:  # noqa: N802
+        if self._click_through:
+            event.ignore()
+            return
+        self._drag_anchor = None
+        self._drag_start = None
+        super().mouseReleaseEvent(event)
 
     def paintEvent(self, event: QtGui.QPaintEvent) -> None:  # noqa: N802
         self._live_hz = self._sampler.add_frame()
@@ -63,7 +109,8 @@ class OverlayWindow(QtWidgets.QWidget):
         painter.setFont(font)
         live = "LIVE --.- Hz" if self._live_hz is None else f"LIVE {self._live_hz:5.1f} Hz"
         mode = "MODE N/A" if self._mode_hz is None else f"MODE {self._mode_hz:5.1f} Hz"
-        text = f"{live}   |   {mode}"
+        input_mode = "PASS" if self._click_through else "DRAG"
+        text = f"{live}   |   {mode}   |   {input_mode}"
         painter.drawText(
             rect.adjusted(14, 10, -14, -10),
             QtCore.Qt.AlignmentFlag.AlignVCenter,
